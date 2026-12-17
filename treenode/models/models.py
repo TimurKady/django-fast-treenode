@@ -245,10 +245,11 @@ class TreeNodeModel(
             # Step 1: Shift siblings
             if (is_new or is_move) and (self.priority is not None):
                 self._shift_siblings_forward()
-            # Step 2: Update paths for the new parent -> sqlq
-            path_ids = self.query.get_relative_pks(objects="ancestors", include_self=True)
-            update_root_id = path_ids[0] if path_ids else self.parent_id
-            self._meta.model.tasks.add("update", update_root_id)
+            # Step 2: Rebuild the new parent's children (the root level
+            # when parent is None): the node and every shifted sibling.
+            # The ancestor chain read from the DB here is the old one (or
+            # none for a new node), so it must not pick the rebuild scope.
+            self._meta.model.tasks.add("update", self.parent_id)
             # Step 3: Clear model cache
             self.clear_cache()
 
