@@ -37,6 +37,25 @@ TREENODE_CACHE_LIMIT = 100
 
 ---
 
+### Several processes (Gunicorn, Celery)
+
+The tree cache lives in the memory of each process. Since 3.2.12 a change of the tree in one process also invalidates the cache of the others: after the transaction commits, the writer stores a new random generation token per model in a **shared Django cache**, and every process compares it with the token it last saw.
+
+**settings.py**
+``` python
+TREENODE_SHARED_CACHE = "default"            # alias in CACHES; None = process-local only
+TREENODE_GENERATION_CHECK_INTERVAL = 1.0     # seconds between two checks of a model's token
+TREENODE_LOCAL_TTL = 60                      # seconds a local entry lives at most
+```
+
+- The alias must point to a cache shared by all processes (Redis, Memcached, database). With `LocMemCache` the invalidation stays within one process.
+- A change becomes visible in the other processes within `TREENODE_GENERATION_CHECK_INTERVAL`. If a writer could not publish its token and then stopped, `TREENODE_LOCAL_TTL` bounds the stale window.
+- A lost token key (eviction, flush) makes every process drop its local entries for that model.
+- While the shared cache is unreachable, cached methods bypass the tree cache and read the database; the local cache starts empty once it is back.
+- Inside `transaction.atomic()` nothing is written to the tree cache, and a model changed in the current transaction is not read from it, so uncommitted or rolled-back state never becomes long-lived.
+
+---
+
 ### Ceche API
 
 #### `@cached_method` Decorator
